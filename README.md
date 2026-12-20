@@ -22,9 +22,17 @@ Coverage is the share of test days on which the observed flux falls inside a tow
 
 - Averaged over towers, CQR on the QRF raised coverage in every split and flux, to 0.89 to 0.92 from 0.88 to 0.90 for the raw QRF quantiles (`fig2_ecdf`, `fig3_arms`). The Gneiting-Raftery interval score, which penalises both width and misses, showed no detectable change.
 - The average hides failures at single towers. In the spatial split, five towers in the Sacramento-San Joaquin Delta, a cluster identified after the evaluation, had a mean CQR coverage for GPP of 0.70 against 0.92 at the other towers. In the TA40 split, one Utah grassland had a CQR coverage for GPP of 0.14 (`fig1_map`).
+
+  ![Map of the 40 held-out towers in each split, coloured by CQR coverage of daily GPP; the poorly covered towers cluster in a few places, including the Sacramento-San Joaquin Delta](figures/fig1_map.png)
+
 - Distance weighting raised GPP coverage in the Delta cluster to 0.78, against 0.75 from uniform widening alone. Over all 40 towers, it did not detectably reduce the coverage deficit at equal mean width in any split or flux (`fig4_delta`).
+
+  ![GPP coverage at the five Delta towers under equal tower weights, uniform widening and distance weighting, with interval widths, and the change in coverage deficit over all 40 towers at equal mean width in each split and flux](figures/fig4_delta.png)
+
 - As 16 principal-component covariates, the TESSERA embeddings did not detectably lower the per-tower root-mean-square error (RMSE) at held-out towers in any split or flux (`fig5_tessera`). Weighting by embedding similarity gave no detectable gain over a single shuffled copy of the embeddings for GPP in the spatial split, with weights close to uniform; this comparison is not plotted.
 - In exploratory tests on the 167 calibration towers, which the two splits largely share (133 of 167), each tower was left out in turn and its interval set from the other towers' scores (`fig6_permutation`). For GPP in both splits, weighting by similarity in the model's meteorological and satellite predictors lowered the deficit relative to uniform widening more than any of 1000 random reassignments of the same weights to towers. Because the splits share most calibration towers, the two results are not independent. The reassigned weights on average did worse than uniform widening. The gain of predictor-similarity weighting over uniform widening, about 5% of the deficit, was not significant after a Bonferroni correction for 12 comparisons (three weightings, two splits, two fluxes). Distance and embedding weighting did not beat the reassignments after the same correction. For ET, predictor similarity beat the reassignments only in the TA40 split (p = 0.003, below the corrected threshold of 0.05/12), without a detectable gain over uniform widening.
+
+  ![Leave-one-tower-out contrasts of distance, TESSERA and predictor-similarity weighting against uniform widening, each shown against 1000 random reassignments of the same weights, for GPP and ET in both splits](figures/fig6_permutation.png)
 
 For GPP, the exploratory predictor-similarity result makes this weighting a candidate to test at towers outside this benchmark.
 
