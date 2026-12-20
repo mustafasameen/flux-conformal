@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "flux-conformal: prediction intervals for daily GPP and ET at unseen flux towers"
+authors:
+  - family-names: Sameen
+    given-names: Mustafa
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/mustafasameen/flux-conformal"

@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+
+# Data, run outputs and caches made by the pipeline (fetched or rebuilt, never committed)
+data/
+runs/
+cache/
+external/
+
+# Export bookkeeping and OS files
+.export_manifest.txt
+.DS_Store

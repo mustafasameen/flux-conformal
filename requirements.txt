@@ -1,0 +1,22 @@
+# Python 3.11. Versions below come from the environment the results were produced in.
+# Packages without a pin: the environment's version could not be read unambiguously.
+numpy==2.4.6
+pandas
+scikit-learn==1.9.1
+scipy==1.17.1
+xgboost
+lightgbm
+quantile-forest==1.5.0
+pyarrow
+pyyaml
+matplotlib==3.11.2
+seaborn
+pytest
+tqdm
+# Figures only (analysis/figures):
+geopandas
+geodatasets
+
+# Stage 04 and figure 0 patch (analysis/figures/fig0_patch.py) only. geotessera needs Python >= 3.12,
+# so install it in its own environment and point PY_TESSERA at that interpreter.
+# geotessera==0.11.1

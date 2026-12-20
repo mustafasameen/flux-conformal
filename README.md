@@ -1,0 +1,93 @@
+# flux-conformal
+
+[![tests](https://github.com/mustafasameen/flux-conformal/actions/workflows/tests.yml/badge.svg)](https://github.com/mustafasameen/flux-conformal/actions/workflows/tests.yml)
+
+Prediction intervals for daily gross primary production (GPP) and evapotranspiration (ET) at flux towers that no model has seen.
+
+This code builds conformal 90% intervals for daily GPP and ET at held-out eddy-covariance towers of the FLUXtrapolation benchmark. Whole towers are held out, and calibration is done over towers rather than over days, using 10-fold site-grouped cross-fitting so that every calibration score comes from a model that never saw that tower. The repository compares these interval methods:
+
+- quantile regression forest (QRF) bands and LightGBM quantile bands;
+- conformalized quantile regression (CQR) on either model;
+- a site-equal conformal threshold, hierarchical conformal prediction (HCP; Lee, Barber and Willett, arXiv 2306.06342), which gives each calibration tower the same weight;
+- a GeoConformal-style threshold that weights calibration towers by distance to the test tower;
+- an arm that adds TESSERA satellite-embedding features.
+
+Coverage is scored tower by tower on the benchmark's own test sites, for a spatial split and a warm-site (TA40) split. The code also tests whether weighting the calibration towers by their similarity to the test tower, in geography, in TESSERA embeddings or in the model's own predictors, identifies the towers where coverage fails.
+
+![Method overview: whole towers are held out, each calibration tower is scored by a model fitted without it, and coverage is checked tower by tower](figures/fig0_method.png)
+
+## Main results
+
+Coverage is the share of test days on which the observed flux falls inside a tower's 90% interval, and the coverage deficit is the mean shortfall of tower coverage below 0.90. Each split has 40 test towers: the spatial split holds out randomly selected towers, and the TA40 split holds out the 40 warmest towers. Each weighting rule is compared with uniform widening, which adds one amount to every interval so that the mean width equals the rule's.
+
+- Averaged over towers, CQR on the QRF raised coverage in every split and flux, to 0.89 to 0.92 from 0.88 to 0.90 for the raw QRF quantiles (`fig2_ecdf`, `fig3_arms`). The Gneiting-Raftery interval score, which penalises both width and misses, showed no detectable change.
+- The average hides failures at single towers. In the spatial split, five towers in the Sacramento-San Joaquin Delta, a cluster identified after the evaluation, had a mean CQR coverage for GPP of 0.70 against 0.92 at the other towers. In the TA40 split, one Utah grassland had a CQR coverage for GPP of 0.14 (`fig1_map`).
+- Distance weighting raised GPP coverage in the Delta cluster to 0.78, against 0.75 from uniform widening alone. Over all 40 towers, it did not detectably reduce the coverage deficit at equal mean width in any split or flux (`fig4_delta`).
+- As 16 principal-component covariates, the TESSERA embeddings did not detectably lower the per-tower root-mean-square error (RMSE) at held-out towers in any split or flux (`fig5_tessera`). Weighting by embedding similarity gave no detectable gain over a single shuffled copy of the embeddings for GPP in the spatial split, with weights close to uniform; this comparison is not plotted.
+- In exploratory tests on the 167 calibration towers, which the two splits largely share (133 of 167), each tower was left out in turn and its interval set from the other towers' scores (`fig6_permutation`). For GPP in both splits, weighting by similarity in the model's meteorological and satellite predictors lowered the deficit relative to uniform widening more than any of 1000 random reassignments of the same weights to towers. Because the splits share most calibration towers, the two results are not independent. The reassigned weights on average did worse than uniform widening. The gain of predictor-similarity weighting over uniform widening, about 5% of the deficit, was not significant after a Bonferroni correction for 12 comparisons (three weightings, two splits, two fluxes). Distance and embedding weighting did not beat the reassignments after the same correction. For ET, predictor similarity beat the reassignments only in the TA40 split (p = 0.003, below the corrected threshold of 0.05/12), without a detectable gain over uniform widening.
+
+For GPP, the exploratory predictor-similarity result makes this weighting a candidate to test at towers outside this benchmark.
+
+## Data
+
+- Flux data: the FLUXtrapolation data set on Harvard Dataverse, doi:10.7910/DVN/Q1MPVG, licensed CC BY 4.0. It holds 207 per-site CSV files. `scripts/download_data.py` fetches them and checks the MD5 of each file against `data_manifest/dataverse_manifest.tsv`.
+- Benchmark code: github.com/anyafries/FLUXtrapolation, pinned at commit c1728fea2880. The repository carries no licence, so it is not included here. Clone it into `external/FLUXtrapolation`; stage 01 uses its daily aggregation and feature definitions.
+- Satellite embeddings: TESSERA embeddings (Feng et al., arXiv 2506.20380; CC0), fetched by stage 04.
+- Please cite Fries et al., arXiv 2605.19812, for the benchmark.
+
+## Install
+
+Stages 01 to 03f, the figures and the tests run on CPU with Python 3.11.
+
+```
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Stage 04, `analysis/figures/fig0_patch.py` and `analysis/figures/fig5_delta_scene.py` need `geotessera`, which requires Python 3.12 or newer. Use a second environment for them and set `PY_TESSERA` to its interpreter. The plotting helper `figkit` is included in `analysis/figures/_figkit/`. Figure 0 needs the TESSERA patch image: run `analysis/figures/fig0_patch.py` (stage-04 environment) before `make_fig0_visual.py`; `./scripts/run_pipeline.sh 05` does both.
+
+## Reproduce
+
+Run everything from the repository root.
+
+```
+python3 scripts/download_data.py
+git clone https://github.com/anyafries/FLUXtrapolation external/FLUXtrapolation
+git -C external/FLUXtrapolation checkout c1728fea2880
+./scripts/run_pipeline.sh            # all stages in order
+./scripts/run_pipeline.sh 03         # one stage
+python -m pytest -q                  # unit tests
+```
+
+Stage names are 00 download, 01 prepare, 02 models, 03 coverage, 03b and 03c controls, 03d RLCP (randomly localized conformal prediction) and width-matched uniform widening, 04 TESSERA fetch, 04b embedding features, 04c models on embedding features, 04e compare, 04f width-matched diagnostic, 03e locality, 03f property, 03fb permutation null, 05 figures. The pipeline is CPU only. Stage 02 and stage 04 are the slow ones. Each stage reads its paths from `FC_*` environment variables; `FC_ROOT` defaults to the current directory.
+
+## Repository layout
+
+```
+src/fluxcp/        conformal methods, metrics, models, data handling
+stages/            one script per pipeline stage, plus readers that print the tables
+tests/             unit tests
+configs/           model settings for stage 02
+analysis/          figure scripts (with the figkit helper) and regional tables
+figures/           figures as PDF and PNG
+data_manifest/     file list and MD5 sums for the Dataverse download
+scripts/           download_data.py and run_pipeline.sh
+```
+
+## Figures
+
+- `fig0_method`: how the intervals are built and checked, drawn on real towers and series.
+- `fig1_map`: held-out towers on a map, coloured by coverage of the CQR interval.
+- `fig2_ecdf`: distribution of per-tower coverage in each cell, for the uncalibrated and calibrated arms.
+- `fig3_arms`: site-weighted coverage with bootstrap intervals, and relative interval width, for each method.
+- `fig4_delta`: coverage and width at the Sacramento-San Joaquin Delta towers, and the effect of distance weighting against a uniform widening of equal mean width.
+- `fig5_tessera`: the TESSERA embedding around the Delta towers, Delta coverage with and without TESSERA features against a uniform widening of equal mean width, and the change in held-out RMSE and in coverage deficit at equal width in each cell.
+- `fig6_permutation`: leave-one-tower-out test on the calibration towers. For distance, TESSERA and model-predictor weighting, the coverage deficit relative to uniform widening of equal mean width, against 1000 random reassignments of the same weights to towers.
+
+## Citation
+
+See `CITATION.cff`.
+
+## License
+
+The code is released under the MIT License (see `LICENSE`). The FLUXtrapolation data is CC BY 4.0, TESSERA embeddings are CC0, and the benchmark code has its own terms.
