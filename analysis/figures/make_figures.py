@@ -3,7 +3,8 @@
     python3 analysis/figures/make_figures.py
 Every plotted value is read from data/daily/sites.csv, runs/stage03c/<cell>/{per_site,summary}.csv (fig1-3)
 and runs/stage03d/<cell>/{per_site,summary,contrasts}.csv (fig4). fig5 reads runs/fig5_scene/ (TESSERA scene, job
-fc_fig5scene), runs/stage03/spatial_GPP, runs/stage04f/<cell>/ and the stage-04e job log. fig6 reads runs/stage03f_B/<cell>/<rule>/{perm.csv,summary.json}."""
+fc_fig5scene), runs/stage03/spatial_GPP, runs/stage04f/<cell>/ and the stage-04e job log. fig6 reads runs/stage03f_B/<cell>/<rule>/{perm.csv,summary.json}. fig7 reads runs/stage05c_cb_test/GPP/
+{per_tower.csv,primary.json} and runs/stage03f_A/<cell>/rules.csv."""
 import json
 import os
 import re
@@ -507,10 +508,79 @@ def fig6():
     return {f"{c} {r}": (round(v[1], 4), v[2]) for (c, r), v in data.items() if r == "C_k20"}
 
 
+def fig7():
+    """CarbonBench independent-tower test of predictor-similarity weighting. Reads runs/stage05c_cb_test/GPP/{per_tower.csv,
+    primary.json} and the exploratory C_k20 contrasts in runs/stage03f_A/<cell>/rules.csv."""
+    INK = "#000000"
+    d = f"{ROOT}/runs/stage05c_cb_test/GPP"
+    pt = pd.read_csv(f"{d}/per_tower.csv")
+    pr = json.load(open(f"{d}/primary.json"))["primary"]
+    assert len(pt) == 210, len(pt)
+    fig = plt.figure(figsize=(W, 2.35))
+    gs = fig.add_gridspec(1, 3, width_ratios=[1.0, 1.0, 1.55])
+    ax, bx, cx = (fig.add_subplot(gs[0, i]) for i in range(3))
+    # a: per-tower coverage, rule against its width-matched uniform control
+    ax.plot([0, 1], [0, 1], color=REF, lw=0.7, ls=(0, (4, 2)), zorder=1)
+    ax.axhline(0.9, color=G1, lw=0.6, zorder=0)
+    ax.axvline(0.9, color=G1, lw=0.6, zorder=0)
+    ax.scatter(pt.cov_wm, pt.cov_rule, s=7, color=BLUE, alpha=0.75, lw=0, zorder=3)
+    ax.set_xlim(0.2, 1.0)
+    ax.set_ylim(0.2, 1.0)
+    ax.set_xticks([0.2, 0.6, 1.0])
+    ax.set_yticks([0.2, 0.6, 1.0])
+    ax.set_xlabel("Coverage, uniform widening")
+    ax.set_ylabel("Coverage, predictor similarity")
+    ax.text(0.22, 0.915, "nominal 0.90", fontsize=7, color=G3, va="bottom")
+    figkit.panel(ax, "a", "Coverage per new tower")
+    # b: per-tower change in mean interval width, rule against control
+    chg = (pt.width_rule / pt.width_wm - 1.0) * 100
+    bx.hist(chg, bins=np.arange(-12, 8.01, 1.0), color=BLUE, edgecolor="white", lw=0.4, zorder=2)
+    bx.axvline(0, color=REF, lw=0.7, ls=(0, (4, 2)), zorder=3)
+    bx.set_xlim(-12, 8)
+    bx.set_xticks([-10, -5, 0, 5])
+    bx.set_xlabel("Width vs uniform widening (%)")
+    bx.set_ylabel("Towers")
+    figkit.panel(bx, "b", "Interval width per tower")
+    # c: contrast of the weighting against uniform widening, exploratory and independent
+    rows = []
+    for cell, name in (("spatial_GPP", "Spatial split\nexploratory, 95%"), ("TA40_GPP", "TA40 split\nexploratory, 95%")):
+        r = pd.read_csv(f"{ROOT}/runs/stage03f_A/{cell}/rules.csv").set_index("rule").loc["C_k20"]
+        rows.append((name, r.contrast * 100, r.con_lo * 100, r.con_hi * 100, G3))
+    rows.append(("CarbonBench\npre-specified, 90%", pr["m"] * 100, pr["L"] * 100, pr["U"] * 100, VERM))
+    for i, (name, est, lo, hi, col) in enumerate(rows):
+        y = len(rows) - 1 - i
+        cx.plot([lo, hi], [y, y], color=col, lw=1.4, solid_capstyle="butt", zorder=3)
+        cx.scatter([est], [y], s=24, color=col, lw=0, zorder=4)
+    cx.axvline(0, color=REF, lw=0.7, ls=(0, (4, 2)), zorder=1)
+    cx.axvline(-0.08, color=G2, lw=0.7, ls=(0, (1, 1.5)), zorder=1)
+    cx.text(0.01, len(rows) - 0.45, "uniform\nwidening", fontsize=7, color=INK, ha="left", va="center")
+    cx.text(-0.09, len(rows) - 0.45, "half the\nexploratory gain", fontsize=7, color=G3, ha="right", va="center")
+    cx.annotate("", xy=(-0.395, -0.42), xytext=(-0.31, -0.42),
+                arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.6, shrinkA=0, shrinkB=0))
+    cx.text(-0.30, -0.42, "lower deficit", fontsize=7, color=INK, ha="left", va="center")
+    cx.set_yticks(range(len(rows)))
+    cx.set_yticklabels([r[0] for r in rows][::-1], fontsize=7)
+    cx.tick_params(axis="y", length=0)
+    cx.spines["left"].set_visible(False)
+    cx.set_ylim(-0.7, len(rows) - 0.05)
+    cx.set_xlim(-0.4, 0.15)
+    cx.set_xticks([-0.4, -0.3, -0.2, -0.1, 0.0, 0.1])
+    cx.set_xlabel("Weighting minus uniform (pp)")
+    figkit.panel(cx, "c", "Change in coverage deficit", dx=-62)
+    figkit.save(fig, f"{OUT}/fig7_carbonbench.png", dpi=300, pdf=True)
+    plt.close(fig)
+    return {"m_pp": round(pr["m"] * 100, 4), "L_pp": round(pr["L"] * 100, 4), "U_pp": round(pr["U"] * 100, 4),
+            "width_change_p05_p95": (round(float(np.percentile(chg, 5)), 2), round(float(np.percentile(chg, 95)), 2)),
+            "exploratory_pp": [(round(r[1], 4), round(r[2], 4), round(r[3], 4)) for r in rows[:2]]}
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     if len(sys.argv) > 1 and sys.argv[1] == "fig6":
         print("fig6 C_k20 (obs contrast pp, p)", fig6())
+        sys.exit(0)
+    if len(sys.argv) > 1 and sys.argv[1] == "fig7":
+        print("fig7", fig7())
         sys.exit(0)
     fig1()
     fig2()
@@ -522,3 +592,5 @@ if __name__ == "__main__":
     print("fig5", stat5)
     if os.path.exists(f"{ROOT}/runs/stage03f_B"):
         print("fig6 C_k20 (obs contrast pp, p)", fig6())
+    if os.path.exists(f"{ROOT}/runs/stage05c_cb_test/GPP/per_tower.csv"):
+        print("fig7", fig7())

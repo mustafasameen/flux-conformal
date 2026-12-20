@@ -8,7 +8,9 @@
 #
 # Stages: 00 download, 01 prepare, 02 models, 03 coverage, 03b controls, 03c controls re-run (figure inputs),
 #         03d rlcp, 04 tessera fetch, 04b embedding features, 04c models on embedding features, 04e compare,
-#         04f width-matched diagnostic, 03e locality, 03f property, 03fb permutation null, 05 figures.
+#         04f width-matched diagnostic, 03e locality, 03f property, 03fb permutation null, 05a CarbonBench fetch and audit,
+#         05b CarbonBench models, 05c CarbonBench independent-tower test, 05 figures.
+# 05c reads stage 03e's saved predictions for a known-answer check, so it comes after 03e.
 # The order above is the default order. 03e and 03f read the embedding tables, so they come after 04b.
 #
 # The full pipeline is CPU only. Stage 02 (model fits) and stage 04 (TESSERA fetch) are the slow ones.
@@ -157,6 +159,28 @@ stage_03fb() {  # permutation null for the k20 locality kernels (14 rule-cells, 
   "$PY" analysis/diag_03fB_bonferroni.py   # multiplicity-adjusted bounds for the climate k20 contrast
 }
 
+stage_05a() {  # CarbonBench download (needs network) with hash checks, then the audit; reads no flux value
+  say "stage 05a CarbonBench fetch and audit"
+  "$PY" -m pytest -q -p no:cacheprovider tests/test_carbonbench.py
+  "$PY" stages/05a_cb_fetch.py
+  FC_OUT_ROOT=runs/stage05a_cb_audit "$PY" stages/05a_cb_audit.py
+}
+
+stage_05b() {  # quantile regression forests on CarbonBench: GPP, RECO and NEE, 10 fold fits and 1 full fit each (tasks 0-32)
+  say "stage 05b CarbonBench models"
+  local t
+  for t in $(seq 0 32); do
+    FC_TASK="$t" "$PY" stages/05b_cb_models.py
+  done
+}
+
+stage_05c() {  # independent-tower test of predictor-similarity weighting (GPP), then its reader
+  say "stage 05c CarbonBench test"
+  "$PY" -m pytest -q -p no:cacheprovider tests/test_cb_stage05bc.py
+  "$PY" stages/05c_cb_test.py
+  "$PY" stages/05c_read.py
+}
+
 stage_05() {   # figures from the run tables
   say "stage 05 figures"
   "$PY_TESSERA" analysis/figures/fig5_delta_scene.py   # TESSERA scene around the Delta towers (needs network)
@@ -166,7 +190,7 @@ stage_05() {   # figures from the run tables
   "$PY" analysis/figures/make_fig0_visual.py
 }
 
-ALL="00 01 02 03 03b 03c 03d 04 04b 04c 04e 04f 03e 03f 03fb 05"
+ALL="00 01 02 03 03b 03c 03d 04 04b 04c 04e 04f 03e 03f 03fb 05a 05b 05c 05"
 if [[ $# -eq 0 ]]; then set -- $ALL; fi
 for s in "$@"; do
   case " $ALL " in *" $s "*) ;; *) echo "usage: $0 [stage ...]; stages: $ALL"; exit 2;; esac
