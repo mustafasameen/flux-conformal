@@ -1,4 +1,4 @@
-# Conformal prediction intervals for daily GPP and ET at flux towers withheld from training
+# Conformal prediction intervals for upscaled carbon and water fluxes hold on average but fail at individual towers
 
 **flux-conformal** · Mustafa Sameen, University of Florida
 
@@ -192,7 +192,7 @@ scripts/           download_data.py and run_pipeline.sh
 ```bibtex
 @software{sameen2026fluxconformal,
   author  = {Sameen, Mustafa},
-  title   = {flux-conformal: conformal prediction intervals for daily {GPP} and {ET} at flux towers withheld from training},
+  title   = {flux-conformal: conformal prediction intervals for upscaled carbon and water fluxes hold on average but fail at individual towers},
   year    = {2026},
   version = {0.1.0},
   url     = {https://github.com/mustafasameen/flux-conformal}

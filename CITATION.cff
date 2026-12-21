@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "flux-conformal: conformal prediction intervals for daily GPP and ET at flux towers withheld from training"
+title: "flux-conformal: conformal prediction intervals for upscaled carbon and water fluxes hold on average but fail at individual towers"
 authors:
   - family-names: Sameen
     given-names: Mustafa
