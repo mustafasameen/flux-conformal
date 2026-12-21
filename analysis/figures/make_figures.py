@@ -4,7 +4,8 @@
 Every plotted value is read from data/daily/sites.csv, runs/stage03c/<cell>/{per_site,summary}.csv (fig1-3)
 and runs/stage03d/<cell>/{per_site,summary,contrasts}.csv (fig4). fig5 reads runs/fig5_scene/ (TESSERA scene, job
 fc_fig5scene), runs/stage03/spatial_GPP, runs/stage04f/<cell>/ and the stage-04e job log. fig6 reads runs/stage03f_B/<cell>/<rule>/{perm.csv,summary.json}. fig7 reads runs/stage05c_cb_test/GPP/
-{per_tower.csv,primary.json} and runs/stage03f_A/<cell>/rules.csv."""
+{per_tower.csv,primary.json} and runs/stage03f_A/<cell>/rules.csv. fig8 reads runs/stage06/<cell>/{a0_floor,a2_blocks_towers,
+a2_persistence,a2b_prediction}.csv."""
 import json
 import os
 import re
@@ -574,6 +575,85 @@ def fig7():
             "exploratory_pp": [(round(r[1], 4), round(r[2], 4), round(r[3], 4)) for r in rows[:2]]}
 
 
+def fig8():
+    """Stage 06: where intervals fail. Reads runs/stage06/<cell>/{a0_floor.csv, a2_blocks_towers.csv,
+    a2b_prediction.csv}. a: share of towers below 0.80 coverage, observed vs the sampling-noise floor; b: early vs late
+    coverage per calibration tower (spatial split, GPP); c: error in predicting a tower's late correction."""
+    INK = "#000000"
+    fig = plt.figure(figsize=(W, 2.35))
+    ax = fig.add_axes([0.165, 0.21, 0.16, 0.64])
+    bx = fig.add_axes([0.43, 0.21, 0.19, 0.64])
+    cx = fig.add_axes([0.81, 0.21, 0.16, 0.64])
+    # a: observed share below 0.80 against the noise floor (two-state Markov, exact 90% calibration)
+    rows = [("spatial_GPP", "A9", "Spatial split, GPP"), ("TA40_GPP", "A9", "TA40 split, GPP"),
+            ("spatial_ET", "A9", "Spatial split, ET"), ("TA40_ET", "A9", "TA40 split, ET"),
+            ("cb_GPP", "G0", "CarbonBench, GPP")]
+    vals = []
+    for i, (cell, arm, name) in enumerate(rows):
+        r = pd.read_csv(f"{ROOT}/runs/stage06/{cell}/a0_floor.csv").set_index("arm").loc[arm]
+        y = len(rows) - 1 - i
+        ax.plot([r.floor_lt80_markov * 100, r.obs_lt80 * 100], [y, y], color=G1, lw=1.2, zorder=2)
+        ax.scatter([r.floor_lt80_markov * 100], [y], s=22, facecolor="white", edgecolor=G3, lw=0.9, zorder=3)
+        ax.scatter([r.obs_lt80 * 100], [y], s=24, color=BLUE, lw=0, zorder=4)
+        vals.append((name, round(float(r.obs_lt80), 4), round(float(r.floor_lt80_markov), 4)))
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([r[2] for r in rows][::-1], fontsize=7)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(-1, 25)
+    ax.set_xticks([0, 10, 20])
+    ax.set_ylim(-0.6, len(rows) - 0.1)
+    ax.set_xlabel("Towers below 0.80 coverage (%)")
+    top = len(rows) - 1
+    ax.text(vals[0][2] * 100, top + 0.32, "noise", fontsize=7, color=G3, ha="center", va="bottom")
+    ax.text(vals[0][1] * 100, top + 0.32, "observed", fontsize=7, color=BLUE, ha="center", va="bottom")
+    figkit.panel(ax, "a", "Failure vs noise", dx=-60)
+    # b: early vs late coverage per calibration tower, spatial split GPP, quarter-standardised blocks, >= 100 days each
+    b = pd.read_csv(f"{ROOT}/runs/stage06/spatial_GPP/a2_blocks_towers.csv")
+    s = b[(b.population == "calib") & (b.elig_std_100)]
+    assert len(s) == 120, len(s)
+    rho = pd.read_csv(f"{ROOT}/runs/stage06/spatial_GPP/a2_persistence.csv")
+    rc = rho[(rho.population == "calib") & (rho.variant == "std") & (rho.min_days == 100) & (rho.stat == "rho_cov")].iloc[0]
+    bx.plot([0, 1], [0, 1], color=REF, lw=0.7, ls=(0, (4, 2)), zorder=1)
+    bx.axhline(0.9, color=G1, lw=0.6, zorder=0)
+    bx.axvline(0.9, color=G1, lw=0.6, zorder=0)
+    bx.scatter(s.cov_early_std, s.cov_late_std, s=7, color=BLUE, alpha=0.75, lw=0, zorder=3)
+    bx.set_xlim(0.1, 1.0)
+    bx.set_ylim(0.1, 1.0)
+    bx.set_xticks([0.2, 0.6, 1.0])
+    bx.set_yticks([0.2, 0.6, 1.0])
+    bx.set_xlabel("Coverage, early years")
+    bx.set_ylabel("Coverage, later years")
+    bx.text(0.98, 0.13, f"Spearman {rc.est:.2f}\n[{rc.lo:.2f}, {rc.hi:.2f}]", fontsize=7, color=INK, ha="right", va="bottom")
+    figkit.panel(bx, "b", "Same towers, later years")
+    # c: mean absolute error in predicting a tower's late-block correction q_own (GPP), both splits
+    preds = [("own", "Same tower,\nearly years"), ("global_median", "Median of\nother towers"),
+             ("space_knn10", "10 nearest in\npredictor space"), ("geo_knn10", "10 nearest in\ngeography")]
+    mae = {}
+    for cell, col, face in (("spatial_GPP", BLUE, BLUE), ("TA40_GPP", BLUE, "white")):
+        t = pd.read_csv(f"{ROOT}/runs/stage06/{cell}/a2b_prediction.csv")
+        t = t[(t.min_days == 100) & (t.section == "predictor")].set_index("predictor")
+        for i, (k, _) in enumerate(preds):
+            y = len(preds) - 1 - i + (0.12 if cell == "spatial_GPP" else -0.12)
+            cx.scatter([t.loc[k, "mae"]], [y], s=24, facecolor=face, edgecolor=col, lw=0.9, zorder=3)
+            mae[(cell, k)] = round(float(t.loc[k, "mae"]), 4)
+    cx.set_yticks(range(len(preds)))
+    cx.set_yticklabels([p[1] for p in preds][::-1], fontsize=7)
+    cx.tick_params(axis="y", length=0)
+    cx.spines["left"].set_visible(False)
+    cx.set_xlim(0.25, 0.55)
+    cx.set_xticks([0.3, 0.4, 0.5])
+    cx.set_ylim(-0.6, len(preds) - 0.4)
+    cx.set_xlabel("Error (µmol m$^{-2}$ s$^{-1}$)")
+    cx.scatter([], [], s=24, color=BLUE, lw=0, label="spatial split")
+    cx.scatter([], [], s=24, facecolor="white", edgecolor=BLUE, lw=0.9, label="TA40 split")
+    cx.legend(loc="upper right", frameon=False, handletextpad=0.1, borderaxespad=0.0, labelspacing=0.3)
+    figkit.panel(cx, "c", "Later-year widening", dx=-60)
+    figkit.save(fig, f"{OUT}/fig8_failure_structure.png", dpi=300, pdf=True)
+    plt.close(fig)
+    return {"a_obs_floor_lt80": vals, "b_n": int(len(s)), "b_rho_cov": round(float(rc.est), 4), "c_mae": mae}
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     if len(sys.argv) > 1 and sys.argv[1] == "fig6":
@@ -581,6 +661,9 @@ if __name__ == "__main__":
         sys.exit(0)
     if len(sys.argv) > 1 and sys.argv[1] == "fig7":
         print("fig7", fig7())
+        sys.exit(0)
+    if len(sys.argv) > 1 and sys.argv[1] == "fig8":
+        print("fig8", fig8())
         sys.exit(0)
     fig1()
     fig2()

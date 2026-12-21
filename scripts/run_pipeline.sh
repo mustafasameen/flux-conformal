@@ -9,8 +9,9 @@
 # Stages: 00 download, 01 prepare, 02 models, 03 coverage, 03b controls, 03c controls re-run (figure inputs),
 #         03d rlcp, 04 tessera fetch, 04b embedding features, 04c models on embedding features, 04e compare,
 #         04f width-matched diagnostic, 03e locality, 03f property, 03fb permutation null, 05a CarbonBench fetch and audit,
-#         05b CarbonBench models, 05c CarbonBench independent-tower test, 05 figures.
-# 05c reads stage 03e's saved predictions for a known-answer check, so it comes after 03e.
+#         05b CarbonBench models, 05c CarbonBench independent-tower test, 06a tower failures against a noise floor,
+#         06b persistence across years, 06c GPP and ET failure at the same towers, persistence of the median's bias, 05 figures.
+# 05c reads stage 03e's saved predictions for a known-answer check, so it comes after 03e. Stage 06 reads 02, 03, 03f and 05c.
 # The order above is the default order. 03e and 03f read the embedding tables, so they come after 04b.
 #
 # The full pipeline is CPU only. Stage 02 (model fits) and stage 04 (TESSERA fetch) are the slow ones.
@@ -181,6 +182,28 @@ stage_05c() {  # independent-tower test of predictor-similarity weighting (GPP),
   "$PY" stages/05c_read.py
 }
 
+stage_06a() {  # tower-level failure against a simulated noise floor, concentration and direction; then its reader
+  say "stage 06a failures"
+  "$PY" -m pytest -q -p no:cacheprovider tests/test_06a_failures.py
+  "$PY" stages/06a_failures.py
+  "$PY" stages/06a_read.py runs/stage06 | tee runs/stage06/read.txt
+  "$PY" analysis/a1_null_concentration.py "$FC_ROOT"
+  for c in $CELLS; do "$PY" analysis/point_skill.py "$FC_ROOT" "$c"; done
+}
+
+stage_06b() {  # persistence of each tower's required widening across years, prediction from neighbours, targeting
+  say "stage 06b persistence"
+  "$PY" -m pytest -q -p no:cacheprovider tests/test_06b_persist.py
+  "$PY" stages/06b_persist.py
+  "$PY" stages/06b_read.py runs/stage06 | tee runs/stage06/read_06b.txt
+}
+
+stage_06c() {  # GPP and ET failure at the same towers, and persistence of the QRF median's bias
+  say "stage 06c joint and sign"
+  "$PY" -m pytest -q -p no:cacheprovider tests/test_06c_joint_sign.py
+  "$PY" stages/06c_joint_sign.py
+}
+
 stage_05() {   # figures from the run tables
   say "stage 05 figures"
   "$PY_TESSERA" analysis/figures/fig5_delta_scene.py   # TESSERA scene around the Delta towers (needs network)
@@ -190,7 +213,7 @@ stage_05() {   # figures from the run tables
   "$PY" analysis/figures/make_fig0_visual.py
 }
 
-ALL="00 01 02 03 03b 03c 03d 04 04b 04c 04e 04f 03e 03f 03fb 05a 05b 05c 05"
+ALL="00 01 02 03 03b 03c 03d 04 04b 04c 04e 04f 03e 03f 03fb 05a 05b 05c 06a 06b 06c 05"
 if [[ $# -eq 0 ]]; then set -- $ALL; fi
 for s in "$@"; do
   case " $ALL " in *" $s "*) ;; *) echo "usage: $0 [stage ...]; stages: $ALL"; exit 2;; esac
