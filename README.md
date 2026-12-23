@@ -4,6 +4,8 @@
 
 [![tests](https://github.com/mustafasameen/flux-conformal/actions/workflows/tests.yml/badge.svg)](https://github.com/mustafasameen/flux-conformal/actions/workflows/tests.yml)
 
+Prediction intervals can cover 90% of observations on average and still cover far fewer at some individual sites. This project measures that gap for conformal prediction, using daily carbon and water fluxes at measurement towers held out of training. On the two main test splits, average coverage is 89% to 92%, but 7.5% to 20% of the towers fall below 80%.
+
 Machine-learning upscaling extends eddy-covariance estimates of gross primary production (GPP) and evapotranspiration (ET) to places without towers. A tower's coverage is the share of its days on which the observed flux falls inside that day's prediction interval, here a nominal 90% interval. Average coverage over towers held out of training can hide individual towers where coverage falls well below 90%. This repository builds conformal intervals around a quantile regression forest (QRF) and checks their coverage tower by tower at towers that the FLUXtrapolation benchmark holds out of training. It then tests one remedy, weighting the calibration towers by their similarity to each test tower in the model's predictors, at 210 towers of a second benchmark, CarbonFluxBench (CarbonBench below). It uses two of FLUXtrapolation's site splits, each holding out 40 test towers: the spatial split holds out randomly chosen towers, and the TA40 split, named for air temperature (TA), holds out the 40 warmest.
 
 ## Main findings
